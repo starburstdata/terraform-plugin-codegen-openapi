@@ -199,9 +199,12 @@ func buildSchemaProxy(proxy *base.SchemaProxy, globalOpts GlobalSchemaOpts) (*ba
 			return nil, err
 		}
 
-		// Override the description w/ the parent if populated
+		// Override the description w/ the parent if populated. The subschema can be shared
+		// (for example a $ref), so override a copy to avoid leaking into other users of it.
 		if s.Description != "" {
-			allOfSchema.Description = s.Description
+			overridden := *allOfSchema
+			overridden.Description = s.Description
+			allOfSchema = &overridden
 		}
 
 		return allOfSchema, nil
