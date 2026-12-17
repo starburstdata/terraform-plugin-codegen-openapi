@@ -1308,3 +1308,51 @@ func TestBuildSchema_EdgeCases(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildSchema_AllOfSharedSubschemaDescriptionNotMutated(t *testing.T) {
+	t.Parallel()
+
+	shared := base.CreateSchemaProxy(&base.Schema{
+		Type: []string{"string"},
+	})
+
+	proxy := base.CreateSchemaProxy(&base.Schema{
+		Type: []string{"object"},
+		Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+			"first": base.CreateSchemaProxy(&base.Schema{
+				Description: "first description",
+				AllOf:       []*base.SchemaProxy{shared},
+			}),
+			"second": base.CreateSchemaProxy(&base.Schema{
+				Description: "second description",
+				AllOf:       []*base.SchemaProxy{shared},
+			}),
+		}),
+	})
+
+	s, err := oas.BuildSchema(proxy, oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+
+	attributes, err := s.BuildResourceAttributes()
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+
+	got := map[string]string{}
+	for _, a := range attributes {
+		if sa, ok := a.(*attrmapper.ResourceStringAttribute); ok && sa.Description != nil {
+			got[sa.Name] = *sa.Description
+		}
+	}
+
+	want := map[string]string{"first": "first description", "second": "second description"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("unexpected difference: %s", diff)
+	}
+
+	if d := shared.Schema().Description; d != "" {
+		t.Errorf("shared subschema description was mutated to %q", d)
+	}
+}
